@@ -44,7 +44,7 @@ disable_layer2 = false
 disable_layer3 = false
 
 # Layer 1: Norm/Cosine
-z_thresh_l1 = 3.3
+z_thresh_l1 = 15.19
 
 # Layer 2: Spectral
 gamma_l2 = 0.95

@@ -61,6 +61,7 @@ class CascadeRouter(FedAvg):
         self.consecutive_new_cid_rounds: int = 0
 
         self.latest_aggregated_ndarrays: list[np.ndarray] | None = None
+        self.latest_flat_global: torch.Tensor | None = None
 
     # ========================================================================
     # Parameter validation
@@ -159,17 +160,12 @@ class CascadeRouter(FedAvg):
             flat_parts = []
 
             for parameter_idx, array in enumerate(ndarrays):
-                # The model parameters should be numeric arrays.
+                # Only include floating-point arrays; skip integer buffers (e.g. num_batches_tracked)
                 if not np.issubdtype(
                     array.dtype,
-                    np.number,
+                    np.floating,
                 ):
-                    raise TypeError(
-                        "NON-NUMERIC CLIENT PARAMETER\n"
-                        f"Client: {cid}\n"
-                        f"Parameter index: {parameter_idx}\n"
-                        f"Dtype: {array.dtype}"
-                    )
+                    continue
 
                 flat_parts.append(
                     np.asarray(
@@ -320,15 +316,26 @@ class CascadeRouter(FedAvg):
             self.all_seen_cids.update(client_ids)
 
         # --------------------------------------------------------------------
-        # 4. Run sequential cascade layers
+        # 4. Compute update deltas for defense scoring
+        # --------------------------------------------------------------------
+        if self.latest_flat_global is not None:
+            # Score deltas: delta_i = w_i - w_global_prev
+            scoring_vectors = [w - self.latest_flat_global for w in flattened_tensors]
+        else:
+            # Round 1: no previous global model, use mean-centered reference
+            mean_flat = torch.stack(flattened_tensors).mean(dim=0)
+            scoring_vectors = [w - mean_flat for w in flattened_tensors]
+
+        # --------------------------------------------------------------------
+        # 5. Run sequential cascade layers on deltas
         # --------------------------------------------------------------------
 
-        a1, c1 = self.layer1.score(flattened_tensors)
+        a1, c1 = self.layer1.score(scoring_vectors)
 
-        a2, c2 = self.layer2.score(flattened_tensors)
+        a2, c2 = self.layer2.score(scoring_vectors)
 
         a3, c3 = self.layer3.score(
-            flattened_tensors,
+            scoring_vectors,
             client_ids,
         )
 
@@ -449,12 +456,14 @@ class CascadeRouter(FedAvg):
                 agg_layer = (layer_sum / sum_rep).astype(orig_dtype)
 
             else:
-                # Non-floating tensors are copied from the first client.
-                #
-                # This preserves the original behavior. If your model has
-                # integer buffers such as BatchNorm counters, those should
-                # ideally be handled explicitly in a future revision.
-                agg_layer = reference_array.copy()
+                # Non-floating tensors are copied from the first non-rejected client,
+                # falling back to client 0 if all are rejected.
+                buffer_source_idx = 0
+                for c_idx in range(num_clients):
+                    if not hard_reject[c_idx]:
+                        buffer_source_idx = c_idx
+                        break
+                agg_layer = client_param_ndarrays[buffer_source_idx][layer_idx].copy()
 
             aggregated_ndarrays.append(agg_layer)
 
@@ -463,6 +472,15 @@ class CascadeRouter(FedAvg):
         # --------------------------------------------------------------------
 
         self.latest_aggregated_ndarrays = aggregated_ndarrays
+
+        # Store flattened float parameters for next round's delta computation
+        flat_float_parts = [
+            np.asarray(arr, dtype=np.float32).reshape(-1)
+            for arr in aggregated_ndarrays
+            if np.issubdtype(arr.dtype, np.floating)
+        ]
+        if flat_float_parts:
+            self.latest_flat_global = torch.from_numpy(np.concatenate(flat_float_parts, axis=0))
 
         aggregated_parameters = ndarrays_to_parameters(aggregated_ndarrays)
 

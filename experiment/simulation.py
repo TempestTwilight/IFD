@@ -8,7 +8,7 @@ import flwr as fl
 from torch.utils.data import DataLoader, Subset
 
 from data.loader import IEEEFraudDataset, load_ieee_cis_data
-from data.partitioner import GeographicPartitioner
+from data.partitioner import DirichletPartitioner
 from experiment.client import IFDClient
 from orchestration.flower_strategy import CascadeRouter
 
@@ -61,7 +61,7 @@ def run_simulation(
     input_dim = train_ds[0][0].shape[0]
 
     labels = train_ds.y.numpy()
-    partitioner = GeographicPartitioner(num_clients=num_clients, seed=42)
+    partitioner = DirichletPartitioner(num_clients=num_clients, seed=42, alpha=0.5)
     client_indices, _ = partitioner.partition(labels)
 
     if strategy is None:
@@ -76,11 +76,18 @@ def run_simulation(
         attack_type=attack_type,
     )
 
+    ray_init_args = {
+        "ignore_reinit_error": True,
+        "include_dashboard": False,
+        "_memory": 512 * 1024 * 1024,
+    }
+
     history = fl.simulation.start_simulation(
         client_fn=client_fn,
         num_clients=num_clients,
         config=fl.server.ServerConfig(num_rounds=num_rounds),
         strategy=strategy,
+        ray_init_args=ray_init_args,
     )
 
     return history

@@ -124,7 +124,7 @@ def _build_defense_config(d: dict) -> DefenseConfig:
         disable_layer1=d.get("disable_layer1", False),
         disable_layer2=d.get("disable_layer2", False),
         disable_layer3=d.get("disable_layer3", False),
-        z_thresh_l1=d.get("z_thresh_l1", 3.3),
+        z_thresh_l1=d.get("z_thresh_l1", 15.19),
         gamma_l2=d.get("gamma_l2", 0.95),
         slope_l3=d.get("slope_l3", 6.0),
         h_local_l3=d.get("h_local_l3", 1.2),

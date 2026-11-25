@@ -328,7 +328,7 @@ features median-imputed and standardised; high-cardinality categoricals
 target-encoded; low-cardinality categoricals one-hot encoded.
 
 \subsection{Non-IID Partitioning and FL Setup}
-Data partitioned across $N{=}10$ clients via GeographicPartitioner with
+Data partitioned across $N{=}10$ clients via DirichletPartitioner with
 Dirichlet $\alpha{=}0.5$ (seed\,=\,43). Simulation uses the
 \textbf{Flower (FLWR)} framework~\cite{bonawitz2019federated} with PyTorch.
 Each client trains a \textbf{FraudMLP} (3-layer MLP, BatchNorm,

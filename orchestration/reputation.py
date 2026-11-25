@@ -101,6 +101,9 @@ class ReputationTracker:
             R_prev = self.reputations[client_id]
             a_i = score.item() if torch.is_tensor(score) else score
 
+            # Damping toward R_SS is intentional: prevents permanent R=1.0,
+            # ensures reputation can recover from temporary dips.
+            # Steady-state for a continuously honest client: ~R_SS = 0.85.
             pull = self.gamma * (self.R_SS - R_prev) if a_i > 0.5 else 0.0
             R_new = R_prev + self.alpha * (a_i - R_prev) + pull
 

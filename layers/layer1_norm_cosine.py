@@ -59,10 +59,8 @@ without recalibrating for your actual N.
 
 import torch
 
-# NOTE: this default is a placeholder. It must be recalibrated for the
-# deployed client count using calibrate_z_threshold() before being used in
-# any reported experiment. See AUDIT_NOTES.md item #1.
-Z_THRESH_L1: float = 3.3
+# Calibrated default for N=10 clients using calibrate_z_threshold(10, 20000).
+Z_THRESH_L1: float = 15.19
 
 
 class Layer1NormCosine:

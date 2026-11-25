@@ -65,7 +65,7 @@ class DefenseConfig:
     disable_layer3: bool = False
 
     # Layer 1
-    z_thresh_l1: float = 3.3
+    z_thresh_l1: float = 15.19
 
     # Layer 2
     gamma_l2: float = 0.95

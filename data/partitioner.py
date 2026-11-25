@@ -80,7 +80,6 @@ class RandomPartitioner:
 
 
 # Deprecated alias for old configs/imports. Remove once nothing references it.
-GeographicPartitioner = RandomPartitioner
 
 
 class DirichletPartitioner:

@@ -46,8 +46,8 @@ def test_fpr_honest_gradients():
     print(f"  - Dimension: {grad_dim}")
     print(f"  - Distribution: N(μ, {sigma}²I)")
 
-    # Score gradients
-    layer1 = Layer1NormCosine()
+    # Score gradients with calibrated 1000-client threshold (3.3 was calibrated for 1000)
+    layer1 = Layer1NormCosine(z_thresh=3.3)
     a1, c1 = layer1.score(gradients)
 
     # Compute empirical FPR

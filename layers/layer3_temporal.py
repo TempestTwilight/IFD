@@ -240,7 +240,7 @@ class Layer3Temporal:
         norm_b = torch.norm(b, p=2)
 
         if norm_a.item() < eps or norm_b.item() < eps:
-            return 0.0
+            return 1.0
 
         dot_product = torch.dot(a, b)
         denominator = norm_a * norm_b + eps

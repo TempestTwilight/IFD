@@ -96,6 +96,9 @@ def set_parameters(
 # Module-level counter tracking how many evaluate() calls client "0" has made.
 # Used by the SAVE_PROBS_ROUND feature to identify the communication round.
 # A list is used so the value can be mutated from inside evaluate().
+# Module-level round counter for probing and tracking during evaluation.
+# Note: In multi-threaded/actor environments, this may have concurrency limits,
+# but it is safely isolated as only cid == "0" writes state checkpoints/probes.
 _IFDClient__eval_round_counter = [0]
 
 

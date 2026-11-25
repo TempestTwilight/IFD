@@ -18,8 +18,15 @@ def fltrust(
     stacked = torch.stack([g.flatten().float() for g in gradients])
     N, _d = stacked.shape
 
+    import warnings
+
     if server_gradient is None:
-        g0 = stacked.mean(dim=0)
+        warnings.warn(
+            "FLTrust received server_gradient=None; falling back to coordinate-wise median "
+            "of client updates instead of a trusted root dataset gradient.",
+            stacklevel=2,
+        )
+        g0 = stacked.median(dim=0).values
     else:
         g0 = server_gradient.flatten().float()
 

@@ -27,7 +27,7 @@ from torch.utils.data import DataLoader, Subset
 from config import RNGManager, load_config, save_provenance
 from config.cli import args_to_overrides
 from data.loader import load_ieee_cis_data
-from data.partitioner import GeographicPartitioner
+from data.partitioner import DirichletPartitioner
 from experiment.client import (
     FraudMLP,
     IFDClient,
@@ -385,9 +385,12 @@ def main():
 
         labels = train_ds.y.numpy()
 
-        partitioner = GeographicPartitioner(
+        partitioner = DirichletPartitioner(
             num_clients=config.data.num_clients,
             seed=rng.get_seed("partition"),
+            alpha=config.data.partition_alpha,
+            min_samples_per_client=config.data.min_samples_per_client,
+            min_class_samples_per_client=config.data.min_class_samples_per_client,
         )
 
         client_indices, _ = partitioner.partition(labels)

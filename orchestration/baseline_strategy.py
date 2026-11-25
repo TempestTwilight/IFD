@@ -41,6 +41,7 @@ class BaselineStrategy(FedAvg):
         )
         self.adapter = BaselineAdapter(baseline_name, **baseline_kwargs)
         self.latest_aggregated_ndarrays: list[np.ndarray] | None = None
+        self.latest_flat_global: torch.Tensor | None = None
 
     def aggregate_fit(
         self,
@@ -64,7 +65,7 @@ class BaselineStrategy(FedAvg):
             client_param_ndarrays.append(parameters_to_ndarrays(fit_res.parameters))
 
         # ------------------------------------------------------------------
-        # 2. Flatten each client's parameters into one float32 vector
+        # 2. Flatten each client's floating-point parameters into one vector
         # ------------------------------------------------------------------
         flattened: list[torch.Tensor] = []
         shapes: list[tuple] = []
@@ -76,7 +77,11 @@ class BaselineStrategy(FedAvg):
             dtypes.append(arr.dtype)
 
         for ndarrays in client_param_ndarrays:
-            parts = [np.asarray(arr, dtype=np.float32).reshape(-1) for arr in ndarrays]
+            parts = [
+                np.asarray(arr, dtype=np.float32).reshape(-1)
+                for arr in ndarrays
+                if np.issubdtype(arr.dtype, np.floating)
+            ]
             flat = np.concatenate(parts, axis=0)
             flattened.append(torch.from_numpy(flat.copy()))
 
@@ -89,13 +94,26 @@ class BaselineStrategy(FedAvg):
 
         # ------------------------------------------------------------------
         # 3. Aggregate with the baseline
-        #    FLTrust (b6) falls back to mean-of-clients as server_gradient
-        #    when no root dataset is available.
+        #    Compute update deltas if previous global model is available.
+        #    For FLTrust, pass server_gradient (previous aggregated delta or
+        #    honest median fallback).
         # ------------------------------------------------------------------
+        if self.latest_flat_global is not None:
+            deltas = [w - self.latest_flat_global for w in flattened]
+            server_gradient = torch.stack(deltas).median(dim=0).values
+        else:
+            deltas = flattened
+            server_gradient = None
+
         agg_flat: torch.Tensor = self.adapter.aggregate(
-            flattened,
+            deltas,
             client_ids=client_ids,
+            server_gradient=server_gradient,
         )
+
+        # If we aggregated deltas, add back the previous global model to reconstruct weights
+        if self.latest_flat_global is not None:
+            agg_flat = self.latest_flat_global + agg_flat
 
         # ------------------------------------------------------------------
         # 4. Reconstruct per-layer arrays from the flat aggregated vector
@@ -105,17 +123,25 @@ class BaselineStrategy(FedAvg):
         aggregated_ndarrays: list[np.ndarray] = []
         offset = 0
         for i, (shape, dtype) in enumerate(zip(shapes, dtypes)):
-            size = int(np.prod(shape))
-            layer_flat = agg_numpy[offset : offset + size]
-            offset += size
-
             if np.issubdtype(dtype, np.floating):
+                size = int(np.prod(shape))
+                layer_flat = agg_numpy[offset : offset + size]
+                offset += size
                 aggregated_ndarrays.append(layer_flat.reshape(shape).astype(dtype))
             else:
                 # Non-floating buffers: copy from first client (same as CascadeRouter)
                 aggregated_ndarrays.append(client_param_ndarrays[0][i].copy())
 
         self.latest_aggregated_ndarrays = aggregated_ndarrays
+
+        # Store flattened float parameters for next round's delta computation
+        flat_float_parts = [
+            np.asarray(arr, dtype=np.float32).reshape(-1)
+            for arr in aggregated_ndarrays
+            if np.issubdtype(arr.dtype, np.floating)
+        ]
+        if flat_float_parts:
+            self.latest_flat_global = torch.from_numpy(np.concatenate(flat_float_parts, axis=0))
 
         return ndarrays_to_parameters(aggregated_ndarrays), {
             "server_round": server_round,
